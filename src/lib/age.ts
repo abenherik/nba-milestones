@@ -1,25 +1,35 @@
-export function parseYMD(raw: string | null | undefined): { y: number; m: number; d: number } | null {
-  if (!raw) return null;
-  const s = String(raw);
-  const mIso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (mIso) return { y: Number(mIso[1]), m: Number(mIso[2]), d: Number(mIso[3]) };
-  return null;
+export function parseYmd(value: string | null | undefined): {
+  year: number;
+  month: number;
+  day: number;
+} | null {
+  if (!value) return null;
+  const iso = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) {
+    return { year: Number(iso[1]), month: Number(iso[2]), day: Number(iso[3]) };
+  }
+
+  const named = value.match(/^([A-Za-z]{3})\s+(\d{1,2}),\s+(\d{4})$/);
+  if (!named) return null;
+  const months: Record<string, number> = {
+    Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6,
+    Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12,
+  };
+  const month = months[named[1]];
+  if (!month) return null;
+  return { year: Number(named[3]), month, day: Number(named[2]) };
 }
 
-export function currentAgeOn(date: Date, birthRaw: string | null | undefined): number | null {
-  const b = parseYMD(birthRaw || undefined);
-  if (!b) return null;
-  const y = date.getUTCFullYear();
-  const m = date.getUTCMonth() + 1;
-  const d = date.getUTCDate();
-  let age = y - b.y;
-  if (m < b.m || (m === b.m && d < b.d)) age--;
+export function ageAt(birthdate: string | null | undefined, gameDate: string): number | null {
+  const birth = parseYmd(birthdate);
+  const game = parseYmd(gameDate);
+  if (!birth || !game) return null;
+  let age = game.year - birth.year;
+  if (
+    game.month < birth.month ||
+    (game.month === birth.month && game.day < birth.day)
+  ) {
+    age -= 1;
+  }
   return age;
-}
-
-export function isInHunt(birthRaw: string | null | undefined, cutoffAge: number, active: boolean | null | undefined, refDate: Date = new Date()): boolean {
-  if (!active) return false;
-  const ageNow = currentAgeOn(refDate, birthRaw);
-  if (ageNow === null) return false;
-  return ageNow < cutoffAge;
 }
