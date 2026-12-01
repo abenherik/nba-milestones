@@ -31,7 +31,7 @@ export async function getBeforeAge(metric: Metric, age: number, includePlayoffs 
     FROM game_stats s
     JOIN players p ON p.id = s.player_id
     WHERE s.age_at_game IS NOT NULL
-      AND s.age_at_game < @age
+      AND s.age_at_game < $1
       AND ${seasonFilter}
     GROUP BY s.player_id, p.full_name, p.birthdate, p.is_active
     HAVING SUM(s.${column}) > 0
