@@ -35,7 +35,7 @@ export async function getBeforeAge(metric: Metric, age: number, includePlayoffs 
       AND ${seasonFilter}
     GROUP BY s.player_id, p.full_name, p.birthdate, p.is_active
     HAVING SUM(s.${column}) > 0
-    ORDER BY value DESC, playerName ASC
+    ORDER BY value DESC, p.full_name ASC
     LIMIT 25
   `, [age]);
 }

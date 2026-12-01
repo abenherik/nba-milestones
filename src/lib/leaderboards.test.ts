@@ -15,5 +15,9 @@ describe("getBeforeAge", () => {
       expect.stringContaining("s.age_at_game < $1"),
       [25],
     );
+    expect(queryRows).toHaveBeenCalledWith(
+      expect.stringContaining("ORDER BY value DESC, p.full_name ASC"),
+      [25],
+    );
   });
 });
