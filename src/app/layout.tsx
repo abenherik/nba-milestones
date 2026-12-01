@@ -1,29 +1,23 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import HeaderNav from "@/components/HeaderNav";
 import "./globals.css";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   title: "NBA Milestones",
-  description: "Track NBA career milestones and before-age leaderboards",
+  description: "Track NBA player milestone progress and before-age leaderboards",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="en">
+      <body className="min-h-screen bg-zinc-50/40 font-sans antialiased text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+        <HeaderNav />
+        <main className="mx-auto w-full max-w-6xl p-4">{children}</main>
+      </body>
     </html>
   );
 }

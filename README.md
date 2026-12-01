@@ -17,6 +17,17 @@ source. It normalizes age-at-game values and creates indexes for leaderboard que
 The Vercel deployment uses PostgreSQL; set `DATABASE_URL` and `WATCHLIST_SECRET`
 in the Vercel project before running `npm run db:import:postgres`.
 
+## Features
+
+- Before-age leaderboards for points, rebounds, assists, steals, and blocks, with
+  optional playoff games and age cutoffs.
+- Milestone-game leaderboards for scoring combinations, rebound/assist counts,
+  double-doubles, triple-doubles, and 5x5 games.
+- A player watchlist with the original five stat categories and nine scoring
+  milestone categories across the next five age cutoffs. Each top-25 entry shows
+  its rank, value, and amount needed to pass the next-ranked player.
+- Persistent navigation and responsive watchlist cards for phone-sized screens.
+
 ## Scripts
 
 - `npm run migrate:source` - import the source database
