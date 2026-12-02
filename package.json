@@ -11,10 +11,13 @@
     "test": "vitest run",
     "migrate:source": "tsx scripts/migrate-source.ts",
     "db:import:postgres": "tsx scripts/import-postgres.ts",
+    "db:sync:delta": "tsx scripts/sync-postgres-delta.ts",
     "refresh:nba": "tsx scripts/refresh-nba.ts",
+    "update:nba": "tsx scripts/update-nba.ts",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build"
   },
   "dependencies": {
+    "@next/env": "16.4.6",
     "better-sqlite3": "^13.2.0",
     "next": "16.4.6",
     "pg": "^8.23.1",

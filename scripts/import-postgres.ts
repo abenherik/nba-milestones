@@ -7,6 +7,11 @@ const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
   throw new Error("DATABASE_URL must point to the hosted PostgreSQL database.");
 }
+if (!process.argv.includes("--confirm-full-replace")) {
+  throw new Error(
+    "This is a full replacement import and can erase watchlists. For routine updates use npm run update:nba. To intentionally replace all hosted data, pass --confirm-full-replace.",
+  );
+}
 
 const sourcePath =
   process.env.SOURCE_DATABASE ??

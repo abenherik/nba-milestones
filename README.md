@@ -14,8 +14,42 @@ npm run dev
 
 The migration imports 5,002 players and 328,315 game records from the preserved
 source. It normalizes age-at-game values and creates indexes for leaderboard queries.
-The Vercel deployment uses PostgreSQL; set `DATABASE_URL` and `WATCHLIST_SECRET`
-in the Vercel project before running `npm run db:import:postgres`.
+The Vercel deployment uses PostgreSQL. `npm run db:import:postgres` is only for
+the initial load or an intentional full replacement; it requires an explicit
+confirmation flag because replacing players can erase saved watchlists.
+
+## Updating NBA stats
+
+For routine updates, configure `.env.local` once with:
+
+- `DATABASE_URL`: the production PostgreSQL connection string from the Vercel
+  project settings.
+- `DATABASE_PATH`: the path to the existing local `nba-milestones.sqlite` file.
+
+Then run:
+
+```powershell
+npm run update:nba
+```
+
+This refreshes the current and previous NBA seasons from NBA Stats, including
+the previous season's playoffs, and then upserts those seasons into PostgreSQL.
+The sync is transactional and idempotent: it never truncates tables or deletes
+watchlist entries. If any NBA Stats request fails, the local update stops before
+the production sync. The command prints the seasons, row counts, and newest game
+date it applied. It can take several minutes because requests are deliberately
+rate-limited.
+
+To check the local delta and database connection without fetching or writing:
+
+```powershell
+npm run update:nba -- --dry-run
+```
+
+Season defaults follow the calendar and can be overridden with `SEASON` and
+`PREVIOUS_SEASON`. `npm run refresh:nba` updates local SQLite only;
+`npm run db:sync:delta` syncs its current and previous seasons to PostgreSQL
+without fetching new data.
 
 ## Features
 
@@ -31,8 +65,10 @@ in the Vercel project before running `npm run db:import:postgres`.
 ## Scripts
 
 - `npm run migrate:source` - import the source database
-- `npm run db:import:postgres` - import the local database to hosted PostgreSQL
-- `npm run refresh:nba` - refresh the current and previous NBA seasons
+- `npm run db:import:postgres -- --confirm-full-replace` - initial/full replacement import; can erase watchlists
+- `npm run db:sync:delta` - safely upsert the current and previous seasons from local SQLite to PostgreSQL
+- `npm run refresh:nba` - refresh current and previous NBA seasons in local SQLite
+- `npm run update:nba` - refresh local stats and safely apply the delta to PostgreSQL
 - `npm run dev` - start the development server
 - `npm run test` - run focused domain tests
 - `npm run typecheck` - run TypeScript checks
