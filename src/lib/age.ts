@@ -33,3 +33,45 @@ export function ageAt(birthdate: string | null | undefined, gameDate: string): n
   }
   return age;
 }
+
+export function getBirthdayCountdown(
+  birthdate: string | null | undefined,
+  today = new Date(),
+): { nextAge: number; daysUntil: number } | null {
+  const birth = parseYmd(birthdate);
+  if (!birth || Number.isNaN(today.getTime())) return null;
+
+  const validBirthday = new Date(Date.UTC(2000, birth.month - 1, birth.day));
+  if (
+    validBirthday.getUTCMonth() !== birth.month - 1 ||
+    validBirthday.getUTCDate() !== birth.day
+  ) {
+    return null;
+  }
+
+  const todayTimestamp = Date.UTC(
+    today.getUTCFullYear(),
+    today.getUTCMonth(),
+    today.getUTCDate(),
+  );
+  let nextBirthdayYear = today.getUTCFullYear();
+  let nextBirthdayTimestamp = Date.UTC(
+    nextBirthdayYear,
+    birth.month - 1,
+    birth.day,
+  );
+
+  if (nextBirthdayTimestamp < todayTimestamp) {
+    nextBirthdayYear++;
+    nextBirthdayTimestamp = Date.UTC(
+      nextBirthdayYear,
+      birth.month - 1,
+      birth.day,
+    );
+  }
+
+  return {
+    nextAge: nextBirthdayYear - birth.year,
+    daysUntil: (nextBirthdayTimestamp - todayTimestamp) / 86_400_000,
+  };
+}

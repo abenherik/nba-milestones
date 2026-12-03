@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ageAt } from "@/lib/age";
+import { ageAt, getBirthdayCountdown } from "@/lib/age";
 import type { WatchlistMilestoneStat } from "@/lib/milestones";
 
 type Milestones = {
@@ -176,6 +176,7 @@ export default function WatchlistPage() {
           const isCollapsed = collapsed[item.playerId] ?? false;
           const visibleStats = expanded[item.playerId] ? stats : stats.slice(0, 6);
           const age = ageAt(item.birthdate, today);
+          const birthdayCountdown = getBirthdayCountdown(item.birthdate);
           const isActive = Boolean(item.isActive);
           return (
             <li key={item.playerId} className="py-4">
@@ -184,6 +185,14 @@ export default function WatchlistPage() {
                   <h2 className="font-semibold">{item.playerName}</h2>
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
                     {age !== null && <span>Age {age}</span>}
+                    {birthdayCountdown && (
+                      <span>
+                        Turns {birthdayCountdown.nextAge}{" "}
+                        {birthdayCountdown.daysUntil === 0
+                          ? "today"
+                          : `in ${birthdayCountdown.daysUntil} ${birthdayCountdown.daysUntil === 1 ? "day" : "days"}`}
+                      </span>
+                    )}
                     <span className={`rounded px-1.5 py-0.5 ${
                       isActive
                         ? "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300"
