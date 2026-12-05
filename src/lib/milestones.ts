@@ -35,9 +35,7 @@ export const MILESTONE_PRESETS: MilestonePreset[] = [
   { key: "5x5", label: "5x5 games", kind: "fiveByFive" },
 ];
 
-export const WATCHLIST_MILESTONE_PRESETS = MILESTONE_PRESETS.filter((preset) =>
-  ["p20r10", "p30r10", "p40r10", "p20a10", "p30a10", "p40a10", "pts20", "pts30", "pts40"].includes(preset.key),
-) as ThresholdPreset[];
+export const WATCHLIST_MILESTONE_PRESETS = MILESTONE_PRESETS;
 
 const THRESHOLD_COLUMNS = [
   ["minPoints", "points"],
@@ -63,6 +61,12 @@ function aggregateCondition(preset: AggregatePreset, tableAlias: string): string
     + (CASE WHEN ${tableAlias}.assists >= 10 THEN 1 ELSE 0 END)
     + (CASE WHEN ${tableAlias}.blocks >= 10 THEN 1 ELSE 0 END)
     + (CASE WHEN ${tableAlias}.steals >= 10 THEN 1 ELSE 0 END)) >= ${required}`;
+}
+
+function presetConditions(preset: MilestonePreset, tableAlias: string): string[] {
+  return preset.kind === "thresholds"
+    ? thresholdConditions(preset, tableAlias)
+    : [aggregateCondition(preset, tableAlias)];
 }
 
 export async function getMilestoneLeaderboard(
@@ -236,14 +240,14 @@ export async function getWatchlistMilestones(playerId: string, ages: number[]) {
     return `(${values.join(", ")})`;
   }).join(", ");
   const perAgeMilestoneColumns = WATCHLIST_MILESTONE_PRESETS.map((preset) => {
-    const condition = thresholdConditions(preset, "s").join(" AND ");
-    return `SUM(CASE WHEN ${condition} THEN 1 ELSE 0 END) AS ${preset.key}`;
+    const condition = presetConditions(preset, "s").join(" AND ");
+    return `SUM(CASE WHEN ${condition} THEN 1 ELSE 0 END) AS "${preset.key}"`;
   });
   const cumulativeMilestoneColumns = WATCHLIST_MILESTONE_PRESETS.map(
-    (preset) => `SUM(stats.${preset.key}) AS ${preset.key}`,
+    (preset) => `SUM(stats."${preset.key}") AS "${preset.key}"`,
   );
   const milestoneCases = WATCHLIST_MILESTONE_PRESETS.map(
-    (preset) => `WHEN '${preset.key}' THEN c.${preset.key}`,
+    (preset) => `WHEN '${preset.key}' THEN c."${preset.key}"`,
   ).join(" ");
   const milestonePlayerParam = `$${ages.length + presetParams.length + 2}`;
   const milestoneRows = await queryRows<GameRankedRow>(`

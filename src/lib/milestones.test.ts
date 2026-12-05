@@ -47,6 +47,9 @@ describe("milestone rankings", () => {
     const pointsAndRebounds = stats.find(
       (stat) => stat.leaderboard === "20+pts 10+reb before age 20",
     );
+    const pointsAndFiveRebounds = stats.find(
+      (stat) => stat.leaderboard === "20+pts 5+reb before age 20",
+    );
 
     expect(points).toMatchObject({
       category: "totals",
@@ -55,6 +58,12 @@ describe("milestone rankings", () => {
       nextRank: { needed: 2, rank: 1, player: "Player Two" },
     });
     expect(pointsAndRebounds).toMatchObject({
+      category: "games",
+      rank: 2,
+      value: 1,
+      nextRank: { needed: 2, rank: 1, player: "Player Two" },
+    });
+    expect(pointsAndFiveRebounds).toMatchObject({
       category: "games",
       rank: 2,
       value: 1,
@@ -96,5 +105,26 @@ describe("milestone rankings", () => {
     expect(MILESTONE_PRESETS.map(({ key }) => key)).not.toEqual(
       expect.arrayContaining(["g20r10", "g30r10", "g40r10"]),
     );
+  });
+
+  it("includes every leaderboard milestone preset in watchlist progress", async () => {
+    const db = getDatabase();
+    db.prepare(
+      "INSERT INTO players(id, full_name, birthdate, is_active) VALUES (?, ?, ?, ?)",
+    ).run("3", "Player Three", "2005-01-01", 1);
+    db.prepare("INSERT INTO games(id, game_date) VALUES (?, ?)").run("game-7", "2024-01-01");
+    db.prepare(`
+      INSERT INTO game_stats(
+        game_id, player_id, season_type, points, rebounds, assists, blocks, steals, age_at_game
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run("game-7", "3", "Regular Season", 50, 10, 10, 5, 5, 19);
+
+    const stats = await getWatchlistMilestones("3", [20]);
+    const milestoneKeys = stats
+      .filter((stat) => stat.category === "games")
+      .map((stat) => stat.metric)
+      .sort();
+
+    expect(milestoneKeys).toEqual(MILESTONE_PRESETS.map(({ key }) => key).sort());
   });
 });
