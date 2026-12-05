@@ -14,6 +14,7 @@
     "db:sync:delta": "tsx scripts/sync-postgres-delta.ts",
     "refresh:nba": "tsx scripts/refresh-nba.ts",
     "update:nba": "tsx scripts/update-nba.ts",
+    "backfill:player-logs": "tsx scripts/backfill-player-game-logs.ts",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build"
   },
   "dependencies": {

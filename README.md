@@ -51,6 +51,14 @@ Season defaults follow the calendar and can be overridden with `SEASON` and
 `npm run db:sync:delta` syncs its current and previous seasons to PostgreSQL
 without fetching new data.
 
+To restore the historical game logs for Baron Davis, Tracy McGrady, and Metta
+World Peace (Ron Artest), run `npm run backfill:player-logs`. This targeted,
+idempotent backfill verifies NBA Stats game-by-game game counts and steals
+against the players' career totals before updating the configured local SQLite
+database and PostgreSQL database. If `.env.local` and the database are in a
+different project directory, set `NBA_MILESTONES_ENV_DIR` to that directory
+before running the script.
+
 ## Features
 
 - Before-age leaderboards for points, rebounds, assists, steals, and blocks, with
