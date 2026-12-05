@@ -61,6 +61,8 @@ without fetching new data.
   milestone categories across the next five age cutoffs. Each top-25 entry shows
   its rank, value, and amount needed to pass the next-ranked player.
 - Persistent navigation and responsive watchlist cards for phone-sized screens.
+- An About page explaining age cutoffs, milestone definitions, and why
+  game-log totals can differ from other sources.
 
 ## Scripts
 

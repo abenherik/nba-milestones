@@ -10,6 +10,7 @@ export default function HeaderNav() {
     { href: "/leaderboards/blocks-before-age", label: "Leaderboards", active: pathname.startsWith("/leaderboards") && !pathname.endsWith("rebounds-totals") },
     { href: "/leaderboards/rebounds-totals", label: "Rebounds Totals", active: pathname.endsWith("rebounds-totals") },
     { href: "/watchlist", label: "Watchlist", active: pathname.startsWith("/watchlist") },
+    { href: "/about", label: "About", active: pathname.startsWith("/about") },
   ];
 
   return (

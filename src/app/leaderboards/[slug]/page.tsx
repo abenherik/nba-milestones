@@ -35,6 +35,16 @@ function playoffsEnabled(value?: string) {
   return value === "1" || value === "true";
 }
 
+function MethodologyLink() {
+  return (
+    <p className="mt-6 text-center text-sm text-zinc-600 dark:text-zinc-400">
+      <Link href="/about" className="font-medium text-blue-600 hover:underline dark:text-blue-400">
+        How are these stats calculated?
+      </Link>
+    </p>
+  );
+}
+
 export default async function LeaderboardRoute({
   params,
   searchParams,
@@ -74,6 +84,7 @@ export default async function LeaderboardRoute({
             isActive: Boolean(row.isActive),
           }))}
         />
+        <MethodologyLink />
       </section>
     );
   }
@@ -147,6 +158,7 @@ export default async function LeaderboardRoute({
             };
           })}
         />
+        <MethodologyLink />
       </section>
     );
   }
@@ -198,6 +210,7 @@ export default async function LeaderboardRoute({
           };
         })}
       />
+      <MethodologyLink />
     </section>
   );
 }
