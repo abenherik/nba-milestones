@@ -7,7 +7,6 @@ type ThresholdPreset = {
   minPoints?: number;
   minRebounds?: number;
   minAssists?: number;
-  minGames?: number;
 };
 
 type AggregatePreset = {
@@ -19,12 +18,9 @@ type AggregatePreset = {
 export type MilestonePreset = ThresholdPreset | AggregatePreset;
 
 export const MILESTONE_PRESETS: MilestonePreset[] = [
-  { key: "g20r10", label: "20+ games with 10+ rebounds", kind: "thresholds", minRebounds: 10, minGames: 20 },
-  { key: "g30r10", label: "30+ games with 10+ rebounds", kind: "thresholds", minRebounds: 10, minGames: 30 },
-  { key: "g40r10", label: "40+ games with 10+ rebounds", kind: "thresholds", minRebounds: 10, minGames: 40 },
-  { key: "g20r5", label: "20+ games with 5+ rebounds", kind: "thresholds", minRebounds: 5, minGames: 20 },
-  { key: "g20a5", label: "20+ games with 5+ assists", kind: "thresholds", minAssists: 5, minGames: 20 },
-  { key: "g20a5r5", label: "20+ games with 5+ assists and 5+ rebounds", kind: "thresholds", minAssists: 5, minRebounds: 5, minGames: 20 },
+  { key: "p20r5", label: "20+pts 5+reb", kind: "thresholds", minPoints: 20, minRebounds: 5 },
+  { key: "p20a5", label: "20+pts 5+ast", kind: "thresholds", minPoints: 20, minAssists: 5 },
+  { key: "p20a5r5", label: "20+pts 5+ast 5+reb", kind: "thresholds", minPoints: 20, minRebounds: 5, minAssists: 5 },
   { key: "p20r10", label: "20+pts 10+reb", kind: "thresholds", minPoints: 20, minRebounds: 10 },
   { key: "p30r10", label: "30+pts 10+reb", kind: "thresholds", minPoints: 30, minRebounds: 10 },
   { key: "p40r10", label: "40+pts 10+reb", kind: "thresholds", minPoints: 40, minRebounds: 10 },
@@ -87,13 +83,6 @@ export async function getMilestoneLeaderboard(
     conditions.push(aggregateCondition(preset, "s"));
   }
 
-  const params: unknown[] = [age];
-  let having = "";
-  if (preset.kind === "thresholds" && preset.minGames !== undefined) {
-    params.push(preset.minGames);
-    having = `HAVING COUNT(*) >= $${params.length}`;
-  }
-
   const rows = await queryRows<{
     playerId: string;
     playerName: string;
@@ -110,10 +99,9 @@ export async function getMilestoneLeaderboard(
     JOIN players p ON p.id = s.player_id
     WHERE ${conditions.join(" AND ")}
     GROUP BY s.player_id, p.full_name, p.birthdate, p.is_active
-    ${having}
     ORDER BY value DESC, p.full_name ASC
     LIMIT 25
-  `, params);
+  `, [age]);
 
   return rows.map((row) => ({ ...row, value: Number(row.value) }));
 }

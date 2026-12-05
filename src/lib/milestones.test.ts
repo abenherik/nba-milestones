@@ -31,6 +31,8 @@ beforeEach(() => {
     ["game-2", "2", "Regular Season", 30, 10, 10, 0, 0],
     ["game-3", "2", "Regular Season", 30, 10, 10, 0, 0],
     ["game-4", "2", "Playoffs", 500, 10, 10, 0, 0],
+    ["game-5", "1", "Regular Season", 19, 5, 5, 0, 0],
+    ["game-6", "1", "Regular Season", 20, 4, 5, 0, 0],
   ] as const;
   games.forEach(([gameId, playerId, seasonType, points, rebounds, assists, blocks, steals]) => {
     insertGame.run(gameId, "2024-01-01");
@@ -38,7 +40,7 @@ beforeEach(() => {
   });
 });
 
-describe("watchlist milestone rankings", () => {
+describe("milestone rankings", () => {
   it("returns before-age ranks and distance to the next rank using regular-season stats", async () => {
     const stats = await getWatchlistMilestones("1", [20]);
     const points = stats.find((stat) => stat.leaderboard === "points before age 20");
@@ -49,8 +51,8 @@ describe("watchlist milestone rankings", () => {
     expect(points).toMatchObject({
       category: "totals",
       rank: 2,
-      value: 20,
-      nextRank: { needed: 41, rank: 1, player: "Player Two" },
+      value: 59,
+      nextRank: { needed: 2, rank: 1, player: "Player Two" },
     });
     expect(pointsAndRebounds).toMatchObject({
       category: "games",
@@ -60,15 +62,39 @@ describe("watchlist milestone rankings", () => {
     });
   });
 
-  it("supports the original double-double and minimum-game leaderboard presets", async () => {
+  it("supports the double-double leaderboard preset", async () => {
     const doubleDoubles = MILESTONE_PRESETS.find((preset) => preset.key === "dd");
-    const minimumGames = MILESTONE_PRESETS.find((preset) => preset.key === "g20r10");
-    if (!doubleDoubles || !minimumGames) throw new Error("Expected milestone presets are missing.");
+    if (!doubleDoubles) throw new Error("Expected double-double preset is missing.");
 
     const rows = await getMilestoneLeaderboard(doubleDoubles, 20);
-    const qualifyingGames = await getMilestoneLeaderboard(minimumGames, 20);
-
     expect(rows[0]).toMatchObject({ playerId: "2", value: 2 });
-    expect(qualifyingGames).toEqual([]);
+  });
+
+  it("counts the 20+ point 5+ stat combinations and removes duplicate rebound presets", async () => {
+    const rebounds = MILESTONE_PRESETS.find((preset) => preset.key === "p20r5");
+    const assists = MILESTONE_PRESETS.find((preset) => preset.key === "p20a5");
+    const reboundsAndAssists = MILESTONE_PRESETS.find((preset) => preset.key === "p20a5r5");
+    if (!rebounds || !assists || !reboundsAndAssists) {
+      throw new Error("Expected 20+ point 5+ stat presets are missing.");
+    }
+
+    const reboundRows = await getMilestoneLeaderboard(rebounds, 20);
+    const assistRows = await getMilestoneLeaderboard(assists, 20);
+    const combinedRows = await getMilestoneLeaderboard(reboundsAndAssists, 20);
+    const combinedWithPlayoffs = await getMilestoneLeaderboard(reboundsAndAssists, 20, true);
+
+    expect(reboundRows.map(({ playerId, value }) => [playerId, value])).toEqual([
+      ["2", 2],
+      ["1", 1],
+    ]);
+    expect(assistRows.map(({ playerId, value }) => [playerId, value])).toEqual([
+      ["2", 2],
+      ["1", 1],
+    ]);
+    expect(combinedRows.map(({ playerId, value }) => [playerId, value])).toEqual([["2", 2]]);
+    expect(combinedWithPlayoffs[0]).toMatchObject({ playerId: "2", value: 3 });
+    expect(MILESTONE_PRESETS.map(({ key }) => key)).not.toEqual(
+      expect.arrayContaining(["g20r10", "g30r10", "g40r10"]),
+    );
   });
 });
