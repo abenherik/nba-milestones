@@ -25,11 +25,24 @@ type GameStat = {
 type Game = { id: string; game_date: string };
 type PlayerTarget = { id: string; name: string };
 type CareerTotals = { games: number; steals: number };
+type SeasonStatAdjustment = {
+  player_id: string;
+  season: string;
+  season_type: GameType;
+  metric: "steals";
+  age_at_season: number;
+  value_delta: number;
+};
 
 const PLAYERS: PlayerTarget[] = [
   { id: "1884", name: "Baron Davis" },
   { id: "1503", name: "Tracy McGrady" },
   { id: "1897", name: "Metta World Peace" },
+  { id: "104", name: "Benoit Benjamin" },
+  { id: "76598", name: "John Drew" },
+  { id: "77498", name: "Bob McAdoo" },
+  { id: "202326", name: "DeMarcus Cousins" },
+  { id: "2547", name: "Chris Bosh" },
 ];
 const SEASON_TYPES: GameType[] = ["Regular Season", "Playoffs"];
 const HEADERS = {
@@ -175,6 +188,46 @@ async function getCareerTotals(
   return totals;
 }
 
+async function getSeasonTotals(
+  player: PlayerTarget,
+  setName: "SeasonTotalsRegularSeason" | "SeasonTotalsPostSeason",
+  pauseMs: number,
+): Promise<Map<string, CareerTotals>> {
+  const url =
+    `https://stats.nba.com/stats/playercareerstats?LeagueID=00&PerMode=Totals&PlayerID=${player.id}`;
+  const sets = getResultSets(await fetchJson(url));
+  const result = sets.find((set) => set.name === setName);
+  if (!result) {
+    throw new Error(`NBA Stats returned no ${setName} totals for ${player.name}.`);
+  }
+
+  const rowsBySeason = new Map<string, NbaRow[]>();
+  for (const row of getRows(result)) {
+    if (String(row.PLAYER_ID) !== player.id) {
+      throw new Error(`NBA Stats returned unexpected ${setName} data for ${player.name}.`);
+    }
+    const season = requiredText(row.SEASON_ID, "season");
+    const seasonRows = rowsBySeason.get(season) ?? [];
+    seasonRows.push(row);
+    rowsBySeason.set(season, seasonRows);
+  }
+
+  const totalsBySeason = new Map<string, CareerTotals>();
+  for (const [season, rows] of rowsBySeason) {
+    const allTeamsRow = rows.find((row) => Number(row.TEAM_ID) === 0);
+    const sourceRows = allTeamsRow ? [allTeamsRow] : rows;
+    totalsBySeason.set(season, sourceRows.reduce<CareerTotals>(
+      (totals, row) => ({
+        games: totals.games + numericValue(row.GP, `${setName} games played`),
+        steals: totals.steals + numericValue(row.STL, `${setName} steals`),
+      }),
+      { games: 0, steals: 0 },
+    ));
+  }
+  await sleep(pauseMs);
+  return totalsBySeason;
+}
+
 async function getGameLogs(
   player: PlayerTarget,
   birthdate: string,
@@ -224,10 +277,13 @@ function validateCareerTotals(
   seasonType: GameType,
   logs: GameStat[],
   expected: CareerTotals,
+  adjustments: SeasonStatAdjustment[],
 ) {
   const actual = {
     games: logs.length,
-    steals: logs.reduce((total, row) => total + row.steals, 0),
+    steals:
+      logs.reduce((total, row) => total + row.steals, 0) +
+      adjustments.reduce((total, row) => total + row.value_delta, 0),
   };
   if (actual.games !== expected.games || actual.steals !== expected.steals) {
     throw new Error(
@@ -251,6 +307,7 @@ function upsertLocal(
   db: Database.Database,
   games: Game[],
   stats: GameStat[],
+  adjustments: SeasonStatAdjustment[],
 ) {
   const upsertGame = db.prepare(`
     INSERT INTO games(id, game_date) VALUES (?, ?)
@@ -275,6 +332,10 @@ function upsertLocal(
 
   db.exec("BEGIN");
   try {
+    const playerPlaceholders = PLAYERS.map(() => "?").join(", ");
+    db.prepare(
+      `DELETE FROM season_stat_adjustments WHERE player_id IN (${playerPlaceholders}) AND metric = 'steals'`,
+    ).run(...PLAYERS.map(({ id }) => id));
     for (const game of games) upsertGame.run(game.id, game.game_date);
     for (const stat of stats) {
       upsertStat.run(
@@ -291,6 +352,24 @@ function upsertLocal(
         stat.age_at_game,
       );
     }
+    const upsertAdjustment = db.prepare(`
+      INSERT INTO season_stat_adjustments(
+        player_id, season, season_type, metric, age_at_season, value_delta
+      ) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(player_id, season, season_type, metric) DO UPDATE SET
+        age_at_season = excluded.age_at_season,
+        value_delta = excluded.value_delta
+    `);
+    for (const adjustment of adjustments) {
+      upsertAdjustment.run(
+        adjustment.player_id,
+        adjustment.season,
+        adjustment.season_type,
+        adjustment.metric,
+        adjustment.age_at_season,
+        adjustment.value_delta,
+      );
+    }
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
@@ -302,6 +381,7 @@ async function upsertPostgres(
   client: pg.PoolClient,
   games: Game[],
   stats: GameStat[],
+  adjustments: SeasonStatAdjustment[],
 ) {
   const gameColumns = ["id", "game_date"];
   const statColumns = [
@@ -325,6 +405,30 @@ async function upsertPostgres(
       batch.map((stat) => statColumns.map((column) => stat[column as keyof GameStat])),
       ["game_id", "player_id"],
       statColumns.slice(2),
+    );
+    await client.query(statement.text, statement.values);
+  }
+  await client.query(
+    "DELETE FROM season_stat_adjustments WHERE player_id = ANY($1::text[]) AND metric = 'steals'",
+    [PLAYERS.map(({ id }) => id)],
+  );
+  const adjustmentColumns = [
+    "player_id", "season", "season_type", "metric", "age_at_season", "value_delta",
+  ];
+  for (const batch of chunks(adjustments, INSERT_BATCH_SIZE)) {
+    const statement = buildInsertStatement(
+      "season_stat_adjustments",
+      adjustmentColumns,
+      batch.map((adjustment) => [
+        adjustment.player_id,
+        adjustment.season,
+        adjustment.season_type,
+        adjustment.metric,
+        adjustment.age_at_season,
+        adjustment.value_delta,
+      ]),
+      ["player_id", "season", "season_type", "metric"],
+      ["age_at_season", "value_delta"],
     );
     await client.query(statement.text, statement.values);
   }
@@ -358,10 +462,12 @@ export async function backfillPlayerGameLogs() {
     );
     const allGames = new Map<string, Game>();
     const allStats = new Map<string, GameStat>();
+    const allAdjustments = new Map<string, SeasonStatAdjustment>();
     const report: Array<{
       player: string;
       regularSeason: CareerTotals;
       playoffs: CareerTotals;
+      stealsAdjustedBySeason: number;
     }> = [];
 
     for (const player of PLAYERS) {
@@ -392,10 +498,23 @@ export async function backfillPlayerGameLogs() {
           pauseMs,
         ),
       };
+      const expectedSeasons = {
+        "Regular Season": await getSeasonTotals(
+          player,
+          "SeasonTotalsRegularSeason",
+          pauseMs,
+        ),
+        Playoffs: await getSeasonTotals(
+          player,
+          "SeasonTotalsPostSeason",
+          pauseMs,
+        ),
+      };
       const playerLogs: Record<GameType, GameStat[]> = {
         "Regular Season": [],
         Playoffs: [],
       };
+      const playerAdjustments: SeasonStatAdjustment[] = [];
 
       for (let startYear = info.fromYear; startYear <= info.toYear; startYear++) {
         const season = seasonLabel(startYear);
@@ -407,6 +526,39 @@ export async function backfillPlayerGameLogs() {
             seasonType,
             pauseMs,
           );
+          const seasonTotals = expectedSeasons[seasonType].get(season);
+          if (!seasonTotals && result.stats.length > 0) {
+            throw new Error(
+              `NBA Stats returned ${seasonType} game logs without season totals for ${player.name} (${season}).`,
+            );
+          }
+          if (result.stats.length !== (seasonTotals?.games ?? 0)) {
+            throw new Error(
+              `${player.name} ${seasonType} game logs do not match NBA season totals for ${season}: ` +
+              `received ${result.stats.length} games; expected ${seasonTotals?.games ?? 0}.`,
+            );
+          }
+          if (seasonTotals) {
+            const loggedSteals = result.stats.reduce((total, row) => total + row.steals, 0);
+            const valueDelta = seasonTotals.steals - loggedSteals;
+            if (valueDelta !== 0) {
+              const ages = new Set(result.stats.map((row) => row.age_at_game));
+              if (ages.size !== 1) {
+                throw new Error(
+                  `${player.name} ${seasonType} steals need a season correction for ${season}, ` +
+                  "but the season crosses an age boundary; exact before-age totals cannot be safely assigned.",
+                );
+              }
+              playerAdjustments.push({
+                player_id: player.id,
+                season,
+                season_type: seasonType,
+                metric: "steals",
+                age_at_season: result.stats[0].age_at_game,
+                value_delta: valueDelta,
+              });
+            }
+          }
           for (const game of result.games) {
             const existing = allGames.get(game.id);
             if (existing && existing.game_date !== game.game_date) {
@@ -425,6 +577,14 @@ export async function backfillPlayerGameLogs() {
         }
       }
 
+      const adjustmentsByType: Record<GameType, SeasonStatAdjustment[]> = {
+        "Regular Season": playerAdjustments.filter(
+          (adjustment) => adjustment.season_type === "Regular Season",
+        ),
+        Playoffs: playerAdjustments.filter(
+          (adjustment) => adjustment.season_type === "Playoffs",
+        ),
+      };
       report.push({
         player: player.name,
         regularSeason: validateCareerTotals(
@@ -432,17 +592,41 @@ export async function backfillPlayerGameLogs() {
           "Regular Season",
           playerLogs["Regular Season"],
           expected["Regular Season"],
+          adjustmentsByType["Regular Season"],
         ),
         playoffs: validateCareerTotals(
           player,
           "Playoffs",
           playerLogs.Playoffs,
           expected.Playoffs,
+          adjustmentsByType.Playoffs,
         ),
+        stealsAdjustedBySeason: playerAdjustments.length,
       });
+      for (const adjustment of playerAdjustments) {
+        allAdjustments.set(
+          `${adjustment.player_id}:${adjustment.season}:${adjustment.season_type}:steals`,
+          adjustment,
+        );
+      }
     }
 
     client = await pool.connect();
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS season_stat_adjustments (
+        player_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+        season TEXT NOT NULL,
+        season_type TEXT NOT NULL,
+        metric TEXT NOT NULL,
+        age_at_season INTEGER NOT NULL,
+        value_delta INTEGER NOT NULL,
+        PRIMARY KEY (player_id, season, season_type, metric)
+      )
+    `);
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_season_stat_adjustments_age
+      ON season_stat_adjustments(metric, season_type, age_at_season)
+    `);
     await client.query("SELECT id FROM players LIMIT 0");
     await client.query("SELECT game_id FROM game_stats LIMIT 0");
     const existingPlayerIds = new Set(
@@ -458,11 +642,21 @@ export async function backfillPlayerGameLogs() {
       throw new Error(`Expected ${missingPlayer.name} (${missingPlayer.id}) in production.`);
     }
 
-    upsertLocal(db, [...allGames.values()], [...allStats.values()]);
+    upsertLocal(
+      db,
+      [...allGames.values()],
+      [...allStats.values()],
+      [...allAdjustments.values()],
+    );
 
     await client.query("BEGIN");
     postgresTransaction = true;
-    await upsertPostgres(client, [...allGames.values()], [...allStats.values()]);
+    await upsertPostgres(
+      client,
+      [...allGames.values()],
+      [...allStats.values()],
+      [...allAdjustments.values()],
+    );
     await client.query("COMMIT");
     postgresTransaction = false;
 

@@ -14,7 +14,21 @@ export async function getBeforeAge(metric: Metric, age: number, includePlayoffs 
   const seasonFilter = includePlayoffs
     ? "s.season_type IN ('Regular Season', 'Playoffs')"
     : "s.season_type = 'Regular Season'";
+  const adjustmentSeasonFilter = includePlayoffs
+    ? "a.season_type IN ('Regular Season', 'Playoffs')"
+    : "a.season_type = 'Regular Season'";
   const column = metricColumns[metric];
+  const adjustmentAgeParam = metric === "steals" ? "$2" : "$1";
+  const adjustments = metric === "steals"
+    ? `
+    UNION ALL
+    SELECT a.player_id, SUM(a.value_delta) AS value
+    FROM season_stat_adjustments a
+    WHERE a.metric = 'steals'
+      AND a.age_at_season < ${adjustmentAgeParam}
+      AND ${adjustmentSeasonFilter}
+    GROUP BY a.player_id`
+    : "";
 
   const rows = await queryRows<{
     playerId: string;
@@ -23,21 +37,31 @@ export async function getBeforeAge(metric: Metric, age: number, includePlayoffs 
     isActive: boolean | number;
     value: number | string;
   }>(`
-    SELECT s.player_id AS "playerId",
+    WITH player_totals AS (
+      SELECT s.player_id, SUM(s.${column}) AS value
+      FROM game_stats s
+      WHERE s.age_at_game IS NOT NULL
+        AND s.age_at_game < $1
+        AND ${seasonFilter}
+      GROUP BY s.player_id
+      ${adjustments}
+    ),
+    totals AS (
+      SELECT player_id, SUM(value) AS value
+      FROM player_totals
+      GROUP BY player_id
+    )
+    SELECT p.id AS "playerId",
            p.full_name AS "playerName",
            p.birthdate AS "birthdate",
            p.is_active AS "isActive",
-           SUM(s.${column}) AS value
-    FROM game_stats s
-    JOIN players p ON p.id = s.player_id
-    WHERE s.age_at_game IS NOT NULL
-      AND s.age_at_game < $1
-      AND ${seasonFilter}
-    GROUP BY s.player_id, p.full_name, p.birthdate, p.is_active
-    HAVING SUM(s.${column}) > 0
+           totals.value AS value
+    FROM totals
+    JOIN players p ON p.id = totals.player_id
+    WHERE totals.value > 0
     ORDER BY value DESC, p.full_name ASC
     LIMIT 25
-  `, [age]);
+  `, metric === "steals" ? [age, age] : [age]);
 
   return rows.map((row) => ({ ...row, value: Number(row.value) }));
 }

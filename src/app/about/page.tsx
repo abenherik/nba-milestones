@@ -52,10 +52,15 @@ export default function AboutPage() {
         </p>
         <p className="text-sm text-zinc-700 dark:text-zinc-300">
           This app sums player game-log records and does not apply
-          season-level adjustments to force those sums to match published
-          season totals. Historical game logs can be incomplete or differ from
-          season-total feeds, so comparisons with StatMuse or another provider
-          may not match exactly. Recent seasons are refreshed from NBA Stats.
+          season-level adjustments for most stats. For historical steals where
+          NBA game logs omit per-game values, the app applies the difference
+          from official season totals to the before-age steals leaderboard,
+          but only when the player stayed the same age throughout that season.
+          These season corrections affect total steals, not game-by-game
+          milestone classifications. Historical game logs can otherwise be
+          incomplete or differ from season-total feeds, so comparisons with
+          StatMuse or another provider may not match exactly. Recent seasons
+          are refreshed from NBA Stats.
         </p>
       </Card>
 

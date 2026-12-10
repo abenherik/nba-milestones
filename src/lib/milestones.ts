@@ -163,7 +163,8 @@ export async function getWatchlistMilestones(playerId: string, ages: number[]) {
   const metrics = ["points", "rebounds", "assists", "steals", "blocks"];
   const metricValues = metrics.map((metric) => `('${metric}')`).join(", ");
   const maxAgeParam = `$${ages.length + 1}`;
-  const playerParam = `$${ages.length + 2}`;
+  const adjustmentMaxAgeParam = `$${ages.length + 2}`;
+  const playerParam = `$${ages.length + 3}`;
   const metricRows = await queryRows<MetricRankedRow>(`
     WITH ages(age) AS (VALUES ${ageValues(ages)}),
     metrics(metric) AS (VALUES ${metricValues}),
@@ -179,6 +180,18 @@ export async function getWatchlistMilestones(playerId: string, ages: number[]) {
         AND s.age_at_game < CAST(${maxAgeParam} AS INTEGER)
         AND s.season_type = 'Regular Season'
       GROUP BY s.player_id, s.age_at_game
+      UNION ALL
+      SELECT a.player_id, a.age_at_season AS age_at_game,
+             0 AS points,
+             0 AS rebounds,
+             0 AS assists,
+             SUM(a.value_delta) AS steals,
+             0 AS blocks
+      FROM season_stat_adjustments a
+      WHERE a.metric = 'steals'
+        AND a.age_at_season < CAST(${adjustmentMaxAgeParam} AS INTEGER)
+        AND a.season_type = 'Regular Season'
+      GROUP BY a.player_id, a.age_at_season
     ),
     cumulative AS (
       SELECT a.age, stats.player_id,
@@ -228,7 +241,7 @@ export async function getWatchlistMilestones(playerId: string, ages: number[]) {
     SELECT age, metric, value, position, "nextValue", "nextPlayer"
     FROM ranked
     WHERE player_id = ${playerParam} AND position <= 25
-  `, [...ages, Math.max(...ages), playerId]);
+  `, [...ages, Math.max(...ages), Math.max(...ages), playerId]);
 
   const presetParams: unknown[] = [];
   const presetStart = ages.length + 2;

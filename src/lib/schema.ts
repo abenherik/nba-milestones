@@ -34,6 +34,17 @@ export function ensureSchema(db: Database.Database): void {
       FOREIGN KEY (player_id) REFERENCES players(id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS season_stat_adjustments (
+      player_id TEXT NOT NULL,
+      season TEXT NOT NULL,
+      season_type TEXT NOT NULL,
+      metric TEXT NOT NULL,
+      age_at_season INTEGER NOT NULL,
+      value_delta INTEGER NOT NULL,
+      PRIMARY KEY (player_id, season, season_type, metric),
+      FOREIGN KEY (player_id) REFERENCES players(id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS watchlist_items (
       user_key TEXT NOT NULL DEFAULT 'local',
       player_id TEXT NOT NULL,
@@ -45,6 +56,8 @@ export function ensureSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_game_stats_player ON game_stats(player_id);
     CREATE INDEX IF NOT EXISTS idx_game_stats_season_type ON game_stats(season_type);
     CREATE INDEX IF NOT EXISTS idx_game_stats_age ON game_stats(age_at_game);
+    CREATE INDEX IF NOT EXISTS idx_season_stat_adjustments_age
+      ON season_stat_adjustments(metric, season_type, age_at_season);
   `);
 
   const playerColumns = db.prepare("PRAGMA table_info(players)").all() as Array<{ name: string }>;

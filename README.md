@@ -51,10 +51,14 @@ Season defaults follow the calendar and can be overridden with `SEASON` and
 `npm run db:sync:delta` syncs its current and previous seasons to PostgreSQL
 without fetching new data.
 
-To restore the historical game logs for Baron Davis, Tracy McGrady, and Metta
-World Peace (Ron Artest), run `npm run backfill:player-logs`. This targeted,
-idempotent backfill verifies NBA Stats game-by-game game counts and steals
-against the players' career totals before updating the configured local SQLite
+To restore the historical game logs for known missing players, run
+`npm run backfill:player-logs`. The targeted list currently includes Baron
+Davis, Tracy McGrady, Metta World Peace (Ron Artest), Benoit Benjamin, John
+Drew, Bob McAdoo, DeMarcus Cousins, and Chris Bosh. This idempotent backfill
+checks game counts against NBA season totals and reconciles steals with
+official season totals when game logs omit per-game steals. A season correction
+is used only if every game in that season has the same player age, preserving
+the app's strict before-age cutoff. It updates the configured local SQLite
 database and PostgreSQL database. If `.env.local` and the database are in a
 different project directory, set `NBA_MILESTONES_ENV_DIR` to that directory
 before running the script.
@@ -65,9 +69,9 @@ before running the script.
   optional playoff games and age cutoffs.
 - Milestone-game leaderboards for scoring combinations, rebound/assist counts,
   double-doubles, triple-doubles, and 5x5 games.
-- A player watchlist with the original five stat categories and nine scoring
-  milestone categories across the next five age cutoffs. Each top-25 entry shows
-  its rank, value, and amount needed to pass the next-ranked player.
+- A player watchlist with the original five stat categories and every
+  milestone-game category across the next five age cutoffs. Each top-25 entry
+  shows its rank, value, and amount needed to pass the next-ranked player.
 - Persistent navigation and responsive watchlist cards for phone-sized screens.
 - An About page explaining age cutoffs, milestone definitions, and why
   game-log totals can differ from other sources.

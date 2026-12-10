@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDatabase } from "./database";
+import { getBeforeAge } from "./leaderboards";
 import { ensureSchema } from "./schema";
 import { getMilestoneLeaderboard, getWatchlistMilestones, MILESTONE_PRESETS } from "./milestones";
 
@@ -8,6 +9,7 @@ beforeEach(() => {
   process.env.DATABASE_PATH = ":memory:";
   const db = getDatabase();
   db.exec(`
+    DROP TABLE IF EXISTS season_stat_adjustments;
     DROP TABLE IF EXISTS game_stats;
     DROP TABLE IF EXISTS games;
     DROP TABLE IF EXISTS watchlist_items;
@@ -126,5 +128,28 @@ describe("milestone rankings", () => {
       .sort();
 
     expect(milestoneKeys).toEqual(MILESTONE_PRESETS.map(({ key }) => key).sort());
+  });
+
+  it("applies historical season steals adjustments to leaderboards and watchlist totals", async () => {
+    const db = getDatabase();
+    db.prepare(`
+      INSERT INTO season_stat_adjustments(
+        player_id, season, season_type, metric, age_at_season, value_delta
+      ) VALUES (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?)
+    `).run(
+      "1", "2023-24", "Regular Season", "steals", 19, 7,
+      "1", "2023-24", "Playoffs", "steals", 19, 2,
+    );
+
+    const leaderboard = await getBeforeAge("steals", 20);
+    expect(leaderboard[0]).toMatchObject({ playerId: "1", value: 7 });
+    const leaderboardWithPlayoffs = await getBeforeAge("steals", 20, true);
+    expect(leaderboardWithPlayoffs[0]).toMatchObject({ playerId: "1", value: 9 });
+
+    const watchlist = await getWatchlistMilestones("1", [20]);
+    expect(watchlist.find((stat) => stat.leaderboard === "steals before age 20")).toMatchObject({
+      category: "totals",
+      value: 7,
+    });
   });
 });
