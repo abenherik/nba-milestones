@@ -2,6 +2,59 @@
 
 A focused greenfield rebuild of the NBA Milestones application.
 
+## Working on the production app
+
+The production Watchlist app is
+`https://nba-milestones-20250822-123137.vercel.app`, deployed from the root of
+the GitHub repository `abenherik/nba-milestones` on `main`. In this workspace,
+use the linked checkout `C:\NBA Milestones\nba-milestones-vercel`. Do not use
+the similarly named `C:\NBA Milestones\nba-milestones-v2` checkout for this
+Vercel app.
+
+Before changing or deploying code, confirm the checkout and Vercel link:
+
+```powershell
+git remote -v
+git branch --show-current
+vercel inspect https://nba-milestones-20250822-123137.vercel.app --json
+```
+
+The remote should be `abenherik/nba-milestones`, the branch should be `main`,
+and the inspected deployment should be the production target in `READY` state.
+Run the project's complete validation before deploying:
+
+```powershell
+npm run verify
+vercel deploy --dry --json
+```
+
+The dry run should exclude `.env*`, `data/*.sqlite*`, `node_modules`, `.vercel`,
+and `*.tsbuildinfo` as configured in `.vercelignore`. Never print or share
+`.env.local` or database connection strings. A production deploy from the CLI
+uses the current local files; it does not commit or push them to GitHub.
+Preserve code changes in the repository separately, and check the production
+alias after deploying:
+
+```powershell
+vercel deploy --prod
+vercel inspect https://nba-milestones-20250822-123137.vercel.app --json
+```
+
+Verify user-visible changes on `/watchlist` and, for the update timestamp,
+confirm that `GET /api/watchlist` returns a non-null `lastUpdated` value. The
+page formats that timestamp in the visitor's local time zone.
+
+For production NBA data refreshes, first run
+`npm run update:nba -- --dry-run`, then run `npm run update:nba` only when the
+database update is intended. This script fetches NBA data and writes the delta
+to the configured PostgreSQL database; it is separate from deploying app
+code. The last verified production refresh (2026-12-13) took about 11 minutes
+28 seconds, made 867 NBA Stats requests, and synced 5,183 players, 1,666 games,
+and 34,795 player-game rows. The API returned
+`2026-12-13T15:32:42.667Z` as `lastUpdated`, and the Watchlist displayed it.
+Treat these as a baseline for that run, not guaranteed counts or duration for
+future updates.
+
 ## Data
 
 The source database is preserved at `../archive/app-source.sqlite`. The greenfield
@@ -39,6 +92,12 @@ watchlist entries. If any NBA Stats request fails, the local update stops before
 the production sync. The command prints the seasons, row counts, and newest game
 date it applied. It can take several minutes because requests are deliberately
 rate-limited.
+
+Before deploying the Watchlist last-updated display to an existing PostgreSQL
+database, run `migrations/002_app_metadata.sql` once. It only creates the
+metadata table and does not change player, game, or watchlist data. The timestamp
+will be recorded by the next successful `npm run update:nba`; older refresh
+times cannot be reconstructed if they were not previously stored.
 
 To check the local delta and database connection without fetching or writing:
 

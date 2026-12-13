@@ -8,17 +8,61 @@ import {
 
 const bodySchema = z.object({ playerId: z.string().regex(/^\d+$/, "Invalid player ID") });
 
+type WatchlistResponseRow =
+  | {
+      kind: "item";
+      playerId: string;
+      playerName: string;
+      birthdate: string | null;
+      isActive: boolean | number;
+      createdAt: string | Date;
+      lastUpdated: null;
+    }
+  | {
+      kind: "metadata";
+      playerId: null;
+      playerName: null;
+      birthdate: null;
+      isActive: null;
+      createdAt: null;
+      lastUpdated: string;
+    };
+
 export async function GET(request: NextRequest) {
   const identity = resolveWatchlistIdentity(request);
-  const items = await queryRows(`
-    SELECT w.player_id AS "playerId", p.full_name AS "playerName",
-           p.birthdate AS "birthdate", p.is_active AS "isActive"
-    FROM watchlist_items w
-    JOIN players p ON p.id = w.player_id
-    WHERE w.user_key = $1
-    ORDER BY w.created_at DESC
-  `, [identity.userKey]);
-  const response = NextResponse.json({ items });
+  const rows = await queryRows<WatchlistResponseRow>(`
+    WITH entries AS (
+      SELECT 'item' AS kind,
+             w.player_id AS "playerId",
+             p.full_name AS "playerName",
+             p.birthdate AS "birthdate",
+             p.is_active AS "isActive",
+             w.created_at AS "createdAt",
+             NULL AS "lastUpdated"
+      FROM watchlist_items w
+      JOIN players p ON p.id = w.player_id
+      WHERE w.user_key = $1
+      UNION ALL
+      SELECT 'metadata', NULL, NULL, NULL, NULL, NULL, value
+      FROM app_metadata
+      WHERE key = $2
+    )
+    SELECT kind, "playerId", "playerName", birthdate, "isActive", "createdAt", "lastUpdated"
+    FROM entries
+    ORDER BY "createdAt" DESC
+  `, [identity.userKey, "game_logs_last_updated"]);
+  const items = rows.flatMap((row) =>
+    row.kind === "item"
+      ? [{
+          playerId: row.playerId,
+          playerName: row.playerName,
+          birthdate: row.birthdate,
+          isActive: row.isActive,
+        }]
+      : [],
+  );
+  const lastUpdated = rows.find((row) => row.kind === "metadata")?.lastUpdated ?? null;
+  const response = NextResponse.json({ items, lastUpdated });
   setWatchlistIdentityCookie(response, identity.token);
   return response;
 }

@@ -10,6 +10,7 @@ describe("queryRows", () => {
       DROP TABLE IF EXISTS game_stats;
       DROP TABLE IF EXISTS games;
       DROP TABLE IF EXISTS watchlist_items;
+      DROP TABLE IF EXISTS app_metadata;
       DROP TABLE IF EXISTS players;
     `);
     ensureSchema(db);
@@ -42,5 +43,26 @@ describe("queryRows", () => {
       ["test-user"],
     );
     expect(rows[0].count).toBe(1);
+  });
+
+  it("stores the last successful game-log refresh timestamp", async () => {
+    const updatedAt = "2026-12-12T19:19:01.928Z";
+    await queryRows(`
+      INSERT INTO app_metadata(key, value)
+      VALUES ($1, $2)
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+    `, ["game_logs_last_updated", updatedAt]);
+    const refreshedAt = "2026-12-13T08:19:01.928Z";
+    await queryRows(`
+      INSERT INTO app_metadata(key, value)
+      VALUES ($1, $2)
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+    `, ["game_logs_last_updated", refreshedAt]);
+
+    const rows = await queryRows<{ value: string }>(
+      "SELECT value FROM app_metadata WHERE key = $1",
+      ["game_logs_last_updated"],
+    );
+    expect(rows).toEqual([{ value: refreshedAt }]);
   });
 });

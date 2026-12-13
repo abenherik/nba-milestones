@@ -21,6 +21,7 @@ type WatchlistItem = {
 
 export default function WatchlistPage() {
   const [items, setItems] = useState<WatchlistItem[]>([]);
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [loadingList, setLoadingList] = useState(true);
   const [listError, setListError] = useState("");
   const [milestoneErrors, setMilestoneErrors] = useState<Record<string, string>>({});
@@ -42,8 +43,12 @@ export default function WatchlistPage() {
           cache: "no-store",
         });
         if (!response.ok) throw new Error("Could not load your watchlist.");
-        const data = await response.json() as { items?: WatchlistItem[] };
+        const data = await response.json() as {
+          items?: WatchlistItem[];
+          lastUpdated?: string | null;
+        };
         setItems(data.items ?? []);
+        setLastUpdated(data.lastUpdated ?? null);
       } catch (cause: unknown) {
         if (cause instanceof DOMException && cause.name === "AbortError") return;
         setListError(cause instanceof Error ? cause.message : "Could not load your watchlist.");
@@ -138,6 +143,9 @@ export default function WatchlistPage() {
           <h1 className="text-xl font-semibold">Your Watchlist</h1>
           <p className="mt-1 text-sm text-zinc-500">
             Top-25 before-age leaderboards and milestone-game progress for each player.
+          </p>
+          <p className="mt-1 text-sm text-zinc-500">
+            Last updated: {lastUpdated ? new Date(lastUpdated).toLocaleString() : "Not recorded"}
           </p>
         </div>
         {items.length > 0 && (

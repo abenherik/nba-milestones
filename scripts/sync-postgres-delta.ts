@@ -247,6 +247,12 @@ export async function syncPostgresDelta(options: { dryRun?: boolean } = {}) {
       );
     }
 
+    await client.query(`
+      INSERT INTO app_metadata(key, value)
+      VALUES ($1, $2)
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+    `, ["game_logs_last_updated", new Date().toISOString()]);
+
     await client.query("COMMIT");
     inTransaction = false;
 

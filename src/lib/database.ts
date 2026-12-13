@@ -39,5 +39,11 @@ export function getDatabase(): Database.Database {
   database.pragma("foreign_keys = ON");
   database.pragma("journal_mode = WAL");
   database.pragma("synchronous = NORMAL");
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS app_metadata (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    )
+  `);
   return database;
 }

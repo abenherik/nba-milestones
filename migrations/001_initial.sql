@@ -45,6 +45,11 @@ CREATE TABLE IF NOT EXISTS watchlist_items (
   PRIMARY KEY (user_key, player_id)
 );
 
+CREATE TABLE IF NOT EXISTS app_metadata (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_game_stats_player ON game_stats(player_id);
 CREATE INDEX IF NOT EXISTS idx_game_stats_season_type ON game_stats(season_type);
 CREATE INDEX IF NOT EXISTS idx_game_stats_age ON game_stats(age_at_game);

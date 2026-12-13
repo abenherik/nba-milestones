@@ -162,6 +162,12 @@ async function main() {
       statsImported += batch.length;
     }
 
+    await connection.query(`
+      INSERT INTO app_metadata(key, value)
+      VALUES ($1, $2)
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+    `, ["game_logs_last_updated", new Date().toISOString()]);
+
     await connection.query("COMMIT");
     console.log(JSON.stringify({
       players: players.length,
